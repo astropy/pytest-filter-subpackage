@@ -44,6 +44,12 @@ which is equivalent to::
 
     pytest **/wcs **/io/fits
 
+Use ``--exclude-package`` to skip sub-packages and their descendants.
+Exclusions take precedence over ``-P`` when both are given::
+
+    pytest --exclude-package=wcs,io.fits
+    pytest -P io --exclude-package=io.fits
+
 When used in conjunction with `pytest-doctestplus
 <http://github.com/astropy/pytest-doctestplus>`_ this will result in both
 the narrative documentation and code being tested for a given sub-package.

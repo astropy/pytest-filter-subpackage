@@ -59,3 +59,27 @@ def test_flag_single_subsubpackage(testdir, testpackage):
     # Check that -P c.d will not collect tests in c.
     reprec = testdir.inline_run('-P c.d')
     reprec.assertoutcome(passed=1, failed=1)
+
+
+def test_exclude_package(testdir, testpackage):
+    reprec = testdir.inline_run('--exclude-package=c')
+    reprec.assertoutcome(passed=3, failed=1)
+
+
+def test_exclude_multiple_packages(testdir, testpackage):
+    reprec = testdir.inline_run('--exclude-package=a,c.d')
+    reprec.assertoutcome(passed=2, failed=2)
+
+
+def test_exclude_with_package(testdir, testpackage):
+    reprec = testdir.inline_run('-P c', '--exclude-package=c.d')
+    reprec.assertoutcome(passed=1, failed=1)
+
+
+def test_exclude_with_rst(testdir, testpackage):
+    testdir.makeini("""
+    [pytest]
+    doctest_plus = enabled
+    """)
+    reprec = testdir.inline_run('--exclude-package=c', '--doctest-rst')
+    reprec.assertoutcome(passed=4, failed=1)
