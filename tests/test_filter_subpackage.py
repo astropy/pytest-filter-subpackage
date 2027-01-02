@@ -59,3 +59,25 @@ def test_flag_single_subsubpackage(testdir, testpackage):
     # Check that -P c.d will not collect tests in c.
     reprec = testdir.inline_run('-P c.d')
     reprec.assertoutcome(passed=1, failed=1)
+
+
+def test_flag_nonexistent_subpackage(testdir, testpackage):
+    result = testdir.runpytest('-P', 'nonexistent')
+    assert result.ret == 4
+    result.stderr.fnmatch_lines(['*nonexistent*'])
+
+
+def test_flag_mixed_valid_and_nonexistent_subpackage(testdir, testpackage):
+    result = testdir.runpytest('-P', 'a,nonexistent')
+    assert result.ret == 4
+    result.stderr.fnmatch_lines(['*nonexistent*'])
+
+
+def test_flag_overlapping_subpackages(testdir, testpackage):
+    reprec = testdir.inline_run('-P c,c.d')
+    reprec.assertoutcome(passed=2, failed=2)
+
+
+def test_flag_empty_subpackage(testdir, testpackage):
+    result = testdir.runpytest('-P', '')
+    assert result.ret == 4

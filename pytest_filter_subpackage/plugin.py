@@ -24,6 +24,64 @@ def pytest_addoption(parser):
                           "string to specify multiple packages.")
 
 
+def pytest_configure(config):
+    if config.getvalue('package') is not None:
+        config._filter_subpackage_matched = set()
+
+
+def _parse_selected(config):
+    return [pkg.strip() for pkg in config.getvalue('package').strip().split(',') if pkg.strip()]
+
+
+def _should_ignore(path_str, config):
+    # Split path into components
+    path = path_str.split(os.path.sep)
+
+    # Now cycle through and find the top level of the package - this is the
+    # last one that contains an ``__init__.py`` or ``index.rst`` file. We need
+    # to make sure that at least one of these files was found before escaping.
+    found_prev = False
+    for i in range(len(path), -1, -1):
+        subpath = os.path.sep.join(path[:i])
+        found = (os.path.exists(os.path.join(subpath, '__init__.py')) or
+                 os.path.exists(os.path.join(subpath, 'index.rst')))
+        if found_prev and not found:
+            break
+        found_prev = found
+
+    subpackage_path = path[i + 1:]
+
+    # Find selected sub-packages
+    selected = _parse_selected(config)
+
+    # Check every selected target so overlapping specs like -P c,c.d all get recorded
+    matched = False
+    for subpackage_target in selected:
+        for i, target in enumerate(subpackage_target.split('.')):
+            if i >= len(subpackage_path) or target != subpackage_path[i]:
+                break
+        else:
+            config._filter_subpackage_matched.add(subpackage_target)
+            matched = True
+
+    return None if matched else True
+
+
+def pytest_collection_finish(session):
+    config = session.config
+    if config.getvalue('package') is None:
+        return
+    selected = _parse_selected(config)
+    if not selected:
+        raise pytest.UsageError("Option -P/--package requires at least one sub-package name")
+    matched = getattr(config, '_filter_subpackage_matched', set())
+    missing = [pkg for pkg in selected if pkg not in matched]
+    if missing:
+        raise pytest.UsageError(
+            f"Sub-package(s) specified with -P/--package not found: {', '.join(missing)}"
+        )
+
+
 if PYTEST_GE_8_0:
 
     @pytest.hookimpl(tryfirst=True)
@@ -42,39 +100,7 @@ if PYTEST_GE_8_0:
         if collection_path.is_dir():
             return None
 
-        # Otherwise ignore filename for remainder of checks
-        path = str(collection_path.parent)
-
-        # Split path into components
-        path = path.split(os.path.sep)
-
-        # Now cycle through and find the top level of the package - this is the
-        # last one that contains an ``__init__.py`` or ``index.rst`` file. We need
-        # to make sure that at least one of these files was found before escaping.
-        found_prev = False
-        for i in range(len(path), -1, -1):
-            subpath = os.path.sep.join(path[:i])
-            found = (os.path.exists(os.path.join(subpath, '__init__.py')) or
-                     os.path.exists(os.path.join(subpath, 'index.rst')))
-            if found_prev and not found:
-                break
-            found_prev = found
-
-        subpackage_path = path[i+1:]
-
-        # Find selected sub-packages
-        selected = config.getvalue('package').strip().split(',')
-
-        # Finally, we check if this is one of the specified ones
-        for subpackage_target in selected:
-            for i, target in enumerate(subpackage_target.split('.')):
-                if i >= len(subpackage_path) or target != subpackage_path[i]:
-                    break
-
-            else:
-                return None
-
-        return True
+        return _should_ignore(str(collection_path.parent), config)
 
 else:
 
@@ -94,36 +120,4 @@ else:
         if os.path.isdir(path):
             return None
 
-        # Otherwise ignore filename for remainder of checks
-        path = os.path.dirname(path)
-
-        # Split path into components
-        path = path.split(os.path.sep)
-
-        # Now cycle through and find the top level of the package - this is the
-        # last one that contains an ``__init__.py`` or ``index.rst`` file. We need
-        # to make sure that at least one of these files was found before escaping.
-        found_prev = False
-        for i in range(len(path), -1, -1):
-            subpath = os.path.sep.join(path[:i])
-            found = (os.path.exists(os.path.join(subpath, '__init__.py')) or
-                     os.path.exists(os.path.join(subpath, 'index.rst')))
-            if found_prev and not found:
-                break
-            found_prev = found
-
-        subpackage_path = path[i+1:]
-
-        # Find selected sub-packages
-        selected = config.getvalue('package').strip().split(',')
-
-        # Finally, we check if this is one of the specified ones
-        for subpackage_target in selected:
-            for i, target in enumerate(subpackage_target.split('.')):
-                if i >= len(subpackage_path) or target != subpackage_path[i]:
-                    break
-
-            else:
-                return None
-
-        return True
+        return _should_ignore(os.path.dirname(path), config)
